@@ -1,3 +1,4 @@
+import { flushAfterWrite } from '@/lib/jobEvidenceAfter'
 import { NextResponse } from 'next/server'
 import { decodeCollection } from '@/lib/jobCollection'
 import { withRouting } from '@/lib/jobRouting'
@@ -21,7 +22,9 @@ async function patch(request: Request, context: Context) {
     const id = collectionId((await context.params).id)
     const version = collectionVersion(request)
     const patch = validateCollection(await readCollectionBody(request), true)
-    return collectionResponse(await patchCollection(db, id, patch, version, actor))
+    const updated = await patchCollection(db, id, patch, version, actor)
+    flushAfterWrite(db)
+    return collectionResponse(updated)
   } catch (error) { return collectionFailure(error) }
 }
 

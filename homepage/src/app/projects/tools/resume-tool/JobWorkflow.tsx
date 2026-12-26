@@ -1,5 +1,6 @@
 "use client";
 
+import { EvidenceDetails } from './JobEvidence'
 import { useCallback, useEffect, useState, useRef } from "react";
 
 import { emptyRoute, RouteLine, RouteFilters } from './JobRouting';
@@ -269,6 +270,7 @@ export default function JobWorkflow({
               {detail.job.work_mode || "Work mode unknown"}
             </p>
             <RouteLine route={detail.job.routing} />
+            <EvidenceDetails key={detail.job.id} collection={detail.job.id} />
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs rounded-full bg-foreground/5 px-3 py-1">
                 {detail.job.status}

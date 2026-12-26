@@ -1,5 +1,6 @@
 'use client'
 
+import { EvidenceDetails } from './JobEvidence'
 import { useEffect, useState } from 'react'
 
 import { RouteFilters, RouteLine, routeLabel, emptyRoute, type Routing } from './JobRouting'
@@ -92,6 +93,7 @@ function JobDetails({ id, onInterviewedChange }: { id: number; onInterviewedChan
         {saving ? 'Saving…' : job.interviewed ? 'Mark as not interviewed' : 'Mark as interviewed'}
       </button>
     </div>
+    <EvidenceDetails key={job.id} application={job.id} />
     {saveError && <p role="alert" className="text-sm text-red-500">{saveError}</p>}
     <dl className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3">
       {metadata.map(([label, value]) => <div key={label} className="min-w-0">
