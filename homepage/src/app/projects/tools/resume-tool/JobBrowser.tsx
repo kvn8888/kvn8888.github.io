@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react'
 
+import { RouteFilters, RouteLine, routeLabel, emptyRoute, type Routing } from './JobRouting'
+
 type Job = {
+  routing?: Routing | null
   id: number; company: string; role: string; date: string; interviewed: boolean
   source: string | null; type: string | null; resume_type: string | null
   location: string | null; work_mode: string | null; description: string | null
@@ -71,7 +74,9 @@ function JobDetails({ id, onInterviewedChange }: { id: number; onInterviewedChan
   if (!job) return <p role="status" className="p-5 text-sm text-foreground/50">Loading full application…</p>
   const metadata = [
     ['Status', job.status || 'Not recorded'], ['Application date', job.date],
-    ['Source', job.source], ['Job type', job.type], ['Resume used', job.resume_type],
+    ['Application platform (ATS)', routeLabel(job.routing?.ats_provider)], ['Discovery source', routeLabel(job.routing?.discovery_source)],
+    ['Original source', job.source], ['ATS tenant', job.routing?.ats_tenant], ['ATS requisition', job.routing?.ats_job_id],
+    ['ATS evidence', job.routing?.ats_evidence?.replaceAll('_',' ')], ['Job type', job.type], ['Resume used', job.resume_type],
     ['Location', job.location], ['Work mode', job.work_mode], ['Model', job.agent_model],
     ['External record ID', job.external_id], ['Tracker ID', String(job.id)],
     ['Started', timestamp(job.started_at)], ['Completed', timestamp(job.completed_at)],
@@ -110,7 +115,7 @@ function JobDetails({ id, onInterviewedChange }: { id: number; onInterviewedChan
 
 export default function JobBrowser() {
   const [query, setQuery] = useState('')
-  const [selection, setSelection] = useState({ query: '', page: 1 })
+  const [selection, setSelection] = useState({ query: '', page: 1, ...emptyRoute })
   const [jobs, setJobs] = useState<Job[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -122,7 +127,7 @@ export default function JobBrowser() {
 
   useEffect(() => {
     const timeout = setTimeout(() => {
-      if (selection.query !== query) { setLoading(true); setSelection({ query, page: 1 }) }
+      if (selection.query !== query) { setLoading(true); setSelection(s=>({ ...s, query, page: 1 })) }
     }, 300)
     return () => clearTimeout(timeout)
   }, [query, selection.query])
@@ -130,6 +135,8 @@ export default function JobBrowser() {
   useEffect(() => {
     const controller = new AbortController()
     const params = new URLSearchParams({ view: 'applied', limit: String(PAGE_SIZE), offset: String((selection.page - 1) * PAGE_SIZE), q: selection.query })
+    if (selection.ats_provider) params.set('ats_provider',selection.ats_provider)
+    if (selection.discovery_source) params.set('discovery_source',selection.discovery_source)
     fetch(`/api/jobs?${params}`, { signal: controller.signal }).then(async response => {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not load applications')
@@ -155,6 +162,9 @@ export default function JobBrowser() {
       <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-foreground/35">search</span>
       <input aria-label="Search applications by company" value={query} onChange={event => { setQuery(event.target.value); setError(null); setExpandedId(null) }} placeholder="Search by company…" className="w-full rounded-xl border border-glass-border bg-foreground/5 py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-foreground/35 focus-visible:outline-2 focus-visible:outline-foreground" />
     </div>
+    <RouteFilters value={{ats_provider:selection.ats_provider,discovery_source:selection.discovery_source}} onChange={filters=>{
+      setLoading(true); setExpandedId(null); setError(null); setSelection(s=>({...s,...filters,query,page:1}))
+    }} />
     {error ? <div role="alert" className="rounded-xl border border-glass-border p-4 text-sm text-foreground/70">{error} <button className="ml-2 underline" onClick={() => { setLoading(true); setError(null); setRetry(value => value + 1) }}>Retry applications</button></div>
       : loading || searching ? <p role="status" className="py-10 text-center text-sm text-foreground/50">Loading applications…</p>
       : !jobs.length ? <p role="status" className="py-10 text-center text-sm text-foreground/50">No applications found.</p>
@@ -169,6 +179,7 @@ export default function JobBrowser() {
                 {job.interviewed && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">Interviewed</span>}
               </span>
               <span className="mt-1 block truncate text-xs text-foreground/50">{[job.role, job.type, job.location].filter(Boolean).join(' · ')}</span>
+              <RouteLine route={job.routing} />
             </span>
             <span className="shrink-0 text-xs text-foreground/45">{job.date}</span>
             <span aria-hidden="true" className="material-symbols-outlined shrink-0 text-lg text-foreground/30">{expandedId === job.id ? 'expand_less' : 'expand_more'}</span>

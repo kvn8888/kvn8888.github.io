@@ -1,3 +1,4 @@
+import { withRouting } from '@/lib/jobRouting'
 import { jobExtraFields } from '@/lib/jobExtraFields'
 import { getJobsIdentity } from '@/lib/jobsRequestAuth'
 import { validateJobInput, JobInputError } from '@/lib/jobWrites'
@@ -58,7 +59,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     })
     const row = result.rows[0]
     if (!row) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
-    return NextResponse.json({ job: { ...row, id: Number(row.id), interviewed: Boolean(row.interviewed) } }, { headers: { 'Cache-Control': 'no-store' } })
+    const [job] = await withRouting(db, 'applications', [{ ...row, id: Number(row.id), interviewed: Boolean(row.interviewed) }])
+    return NextResponse.json({ job }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     console.error('Failed to read job', error)
     return NextResponse.json({ error: 'Failed to fetch job' }, { status: 500 })

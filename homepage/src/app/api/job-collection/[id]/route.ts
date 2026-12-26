@@ -1,3 +1,6 @@
+import { NextResponse } from 'next/server'
+import { decodeCollection } from '@/lib/jobCollection'
+import { withRouting } from '@/lib/jobRouting'
 import { observeJobRequest } from '@/lib/jobObservability'
 import { collectionContext, collectionFailure, collectionResponse, collectionId, collectionVersion } from '@/lib/jobCollectionHttp'
 import { CollectionError, getCollection, patchCollection, readCollectionBody, validateCollection } from '@/lib/jobCollection'
@@ -8,7 +11,8 @@ export async function GET(request: Request, context: Context) {
     const { db } = await collectionContext(request)
     const row = await getCollection(db, collectionId((await context.params).id))
     if (!row) throw new CollectionError('Collection job not found', 404)
-    return collectionResponse(row)
+    const [job] = await withRouting(db, 'collection', [{...decodeCollection(row),id:String(row.id)}])
+    return NextResponse.json({job}, {headers:{ETag:'"'+row.version+'"','Cache-Control':'no-store'}})
   } catch (error) { return collectionFailure(error) }
 }
 async function patch(request: Request, context: Context) {

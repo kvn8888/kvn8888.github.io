@@ -1,3 +1,4 @@
+import { routingQuery, withRouting, RoutingError } from './jobRouting'
 import { requestSchemas } from './jobApiDefinition'
 import type { Client, InStatement } from '@libsql/client'
 
@@ -137,13 +138,13 @@ function matchStatement(data: Stored): { sql: string; args: (string | number | n
   const args: (string | number | null)[] = [data.id ?? '', data.identity_key ?? '']
   const identities = [data, ...JSON.parse(String(data.sources_json || '[]')) as Stored[]]
   for (const identity of identities) {
-    if (identity.identity_key) { conditions.push("EXISTS (SELECT 1 FROM json_each(sources_json) s WHERE json_extract(s.value,'$.identity_key') = ?)"); args.push(identity.identity_key) }
+    if (identity.identity_key) { conditions.push("id IN (SELECT aliases.id FROM job_collection aliases, json_each(aliases.sources_json) s WHERE aliases.sources_json <> '[]' AND s.type = 'object' AND json_extract(s.value,'$.identity_key') = ?)"); args.push(identity.identity_key) }
     if (identity.source && identity.source_job_id) {
-      conditions.push("(source = ? AND source_job_id = ?) OR EXISTS (SELECT 1 FROM json_each(sources_json) s WHERE json_extract(s.value,'$.source') = ? AND json_extract(s.value,'$.source_job_id') = ?)")
+      conditions.push("(source = ? AND source_job_id = ?) OR id IN (SELECT aliases.id FROM job_collection aliases, json_each(aliases.sources_json) s WHERE aliases.sources_json <> '[]' AND s.type = 'object' AND json_extract(s.value,'$.source') = ? AND json_extract(s.value,'$.source_job_id') = ?)")
       args.push(identity.source, identity.source_job_id, identity.source, identity.source_job_id)
     }
     if (identity.source && identity.source_url) {
-      conditions.push("(source = ? AND source_url = ?) OR EXISTS (SELECT 1 FROM json_each(sources_json) s WHERE json_extract(s.value,'$.source') = ? AND json_extract(s.value,'$.source_url') = ?)")
+      conditions.push("(source = ? AND source_url = ?) OR id IN (SELECT aliases.id FROM job_collection aliases, json_each(aliases.sources_json) s WHERE aliases.sources_json <> '[]' AND s.type = 'object' AND json_extract(s.value,'$.source') = ? AND json_extract(s.value,'$.source_url') = ?)")
       args.push(identity.source, identity.source_url, identity.source, identity.source_url)
     }
   }
@@ -234,11 +235,15 @@ export async function patchCollection(db: Client, id: string, patch: Stored, ver
 
 const summary = 'id,identity_key,company,role,source,source_job_id,source_url,application_url,canonical_url,type,role_tags_json,employment_type,location,work_mode,description_status,resolution_status,posted_at,first_seen_at,last_seen_at,updated_at,archived_at,status,status_updated_at,application_ids_json,version,availability,availability_checked_at'
 export async function listCollection(db: Client, params: URLSearchParams, urlsOnly = false) {
-  const allowed = ['q','company','type','role_type','work_mode','location','source','employment_type','status','collected_since','collected_until','updated_since','archived','cursor','limit','availability']
+  const allowed = ['ats_provider','discovery_source','q','company','type','role_type','work_mode','location','source','employment_type','status','collected_since','collected_until','updated_since','archived','cursor','limit','availability']
   for (const key of params.keys()) if (!allowed.includes(key)) throw new CollectionError(`Unknown query parameter: ${key}`)
   const limit = Number(params.get('limit') ?? '20')
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new CollectionError('limit must be an integer from 1 to 100')
-  const clauses: string[] = []; const args: (string|number|null)[] = []
+  const routing = await routingQuery(db, 'collection', params).catch(error => {
+    if (error instanceof RoutingError) throw new CollectionError(error.message, error.status)
+    throw error
+  })
+  const clauses: string[] = routing.condition ? [routing.condition] : []; const args: (string|number|null)[] = [...routing.args]
   for (const field of ['company','location','q']) if (params.get(field)) {
     const value = params.get(field)!
     if (value.length > 2000) throw new CollectionError('Search text too long')
@@ -277,5 +282,7 @@ export async function listCollection(db: Client, params: URLSearchParams, urlsOn
   const result = await db.execute(statement)
   const rows = result.rows.slice(0,limit) as Stored[]
   const last = rows.at(-1)
-  return { jobs: rows.map(decodeCollection), total: Number(count.rows[0].total), next_cursor: result.rows.length > limit && last ? Buffer.from(JSON.stringify({first_seen_at:last.first_seen_at,id:last.id})).toString('base64url') : null }
+  const decoded = rows.map(r=>({...decodeCollection(r),id:String(r.id)}))
+  const jobs = urlsOnly ? decoded : await withRouting(db, 'collection', decoded, routing.ready)
+  return { jobs, total: Number(count.rows[0].total), next_cursor: result.rows.length > limit && last ? Buffer.from(JSON.stringify({first_seen_at:last.first_seen_at,id:last.id})).toString('base64url') : null }
 }

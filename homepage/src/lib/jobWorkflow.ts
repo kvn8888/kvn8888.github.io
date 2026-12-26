@@ -1,3 +1,4 @@
+import { withRouting } from './jobRouting'
 import { requestSchemas } from './jobApiDefinition'
 import { createHash, randomUUID } from "node:crypto";
 import type { Client, Transaction } from "@libsql/client";
@@ -810,7 +811,7 @@ export async function workflowDetail(db: Client, id: string) {
     }),
   ]);
   return {
-    job,
+    job: (await withRouting(db,'collection',[{...job,id}]))[0],
     attempts: attempts.rows.map(publicAttempt),
     blockers: blockers.rows,
     captures: captures.rows,

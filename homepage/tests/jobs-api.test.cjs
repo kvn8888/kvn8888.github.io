@@ -157,6 +157,41 @@ test('tracker authentication, writes, retries, and browser compatibility', async
     const localDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(d))
     assert.equal(stats.today,filtered.jobs.filter(job => (job.submitted_at?localDay(job.submitted_at):job.date) === localDay(new Date())).length)
     session = null
+    // Optional read projections: exercise both pre-migration and installed databases.
+    assert.equal((await GET(request('GET','/api/jobs?ats_provider=workday'))).status,503)
+    await load('src/lib/jobCollectionSchema.ts').ensureCollectionSchema(db)
+    await load('src/lib/jobWorkflowSchema.ts').ensureWorkflowSchema(db)
+    await db.executeMultiple(fs.readFileSync(path.join(root,'scripts/job-routing-v1/up.sql'),'utf8'))
+    const linked = (await db.execute("INSERT INTO job_applications(company,role,date,status,source) VALUES ('Route Demo','Engineer','2026-10-05','submitted','Greenhouse') RETURNING id")).rows[0].id
+    const collectionId = 'f708a2f2-e9be-4d80-a8cd-efc1bfddb6a0'
+    await db.execute({sql:"INSERT INTO job_collection(id,identity_key,source,source_url,application_ids_json,ats_provider,ats_tenant,ats_job_id) VALUES (?,'example:42','Jobright.ai','https://example.org/42',?,'workday','demo','R123')",args:[collectionId,JSON.stringify([linked])]})
+    for (const [src,url,state] of [['Handshake','https://job-boards.greenhouse.io/demo/jobs/1','submitted'],['HandShake','https://job-boards.greenhouse.io/demo/jobs/2','applied'],['Handshake','https://jobs.lever.co/demo/test','blocked'],['Indeed','https://example.org/?q=jobs.lever.co','submitted']]) {
+      await db.execute({sql:"INSERT INTO job_applications(company,role,date,source,application_url,status) VALUES ('Route Demo','Engineer','2026-10-04',?,?,?)",args:[src,url,state]})
+    }
+    const page = async suffix => (await GET(request('GET','/api/jobs?view=applied&q=Route%20Demo&'+suffix))).json()
+    const firstPage = await page('ats_provider=Greenhouse&discovery_source=HandShake&limit=1')
+    assert.equal(firstPage.total,2);assert.equal(firstPage.jobs[0].routing.ats_provider,'greenhouse')
+    const nextPage = await page('ats_provider=greenhouse&discovery_source=handshake&limit=1&offset=1')
+    assert.equal(nextPage.total,2);assert.notEqual(nextPage.jobs[0].id,firstPage.jobs[0].id)
+    const routed = await page('discovery_source=jobright&ats_provider=workday')
+    assert.equal(routed.total,1);assert.equal(routed.jobs[0].id,linked);assert.equal(routed.jobs[0].source,'Greenhouse')
+    assert.equal(routed.jobs[0].routing.ats_job_id,'R123');assert.equal(routed.jobs[0].routing.ats_conflict,true)
+    assert.equal((await page('ats_provider=unknown')).total,1)
+    assert.equal((await page('ats_provider=lever')).total,0)
+    assert.equal((await (await GET(request('GET','/api/jobs?ats_provider=lever&q=Route%20Demo'))).json()).total,1)
+    const item = await detail(request('GET','/api/jobs/'+linked),{params:Promise.resolve({id:String(linked)})})
+    assert.deepEqual((await item.json()).job.routing,routed.jobs[0].routing)
+    const listRoute = load('src/app/api/job-collection/route.ts')
+    const mapped = await listRoute.GET(request('GET','/api/job-collection?ats_provider=workday&discovery_source=jobright'))
+    assert.equal(mapped.status,200);const coll=await mapped.json();assert.equal(coll.total,1);assert.equal(coll.jobs[0].routing.discovery_source,'jobright')
+    const detailRoute = load('src/app/api/job-collection/[id]/route.ts')
+    const cDetail = await detailRoute.GET(request('GET','/api/job-collection/'+collectionId),{params:Promise.resolve({id:collectionId})})
+    assert.equal(cDetail.headers.get('etag'),'"1"');assert.deepEqual((await cDetail.json()).job.routing,coll.jobs[0].routing)
+    for (const invalid of ['ats_provider=x&ats_provider=y','discovery_source=%27OR%201']) {
+      assert.equal((await GET(request('GET','/api/jobs?'+invalid))).status,400)
+      assert.equal((await listRoute.GET(request('GET','/api/job-collection?'+invalid))).status,400)
+    }
+    assert.equal((await GET(request('GET','/api/jobs?ats_provider=workday',undefined,{Authorization:'Bearer wrong'}))).status,401)
     // A failed insert does not reserve its key; the key can subsequently be used.
     await db.execute("CREATE TRIGGER fail_insert BEFORE INSERT ON job_applications WHEN NEW.company = 'Fail' BEGIN SELECT RAISE(ABORT, 'test failure'); END")
     const { insertJob } = load('src/lib/jobWrites.ts')

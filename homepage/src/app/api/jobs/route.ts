@@ -1,3 +1,4 @@
+import { routingQuery, withRouting, RoutingError } from '@/lib/jobRouting'
 import { appliedJobsPredicate } from '@/lib/appliedJobs'
 import { jobSummaryExtraFields } from '@/lib/jobExtraFields'
 import { getJobsIdentity } from '@/lib/jobsRequestAuth'
@@ -24,9 +25,11 @@ export async function GET(req: NextRequest) {
     const db = await getJobsDb()
     await ensureJobsSchema(db)
 
-    const conditions = [view === 'applied' ? appliedJobsPredicate : null, q ? `company LIKE '%' || ? || '%'` : null].filter(Boolean)
+    const routing = await routingQuery(db, 'applications', searchParams)
+    const conditions = [routing.condition,view === 'applied' ? appliedJobsPredicate : null, q ? `company LIKE '%' || ? || '%'` : null].filter(Boolean)
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
-    const params = q ? [q, limit, offset] : [limit, offset]
+    const filters = [...routing.args, ...(q ? [q] : [])]
+    const params = [...filters, limit, offset]
 
     const rows = await db.execute({
       sql: `SELECT id, company, role, date, source, type, cover_letter, resume_type, interviewed, description, location, work_mode, ${jobSummaryExtraFields.join(', ')}
@@ -39,7 +42,7 @@ export async function GET(req: NextRequest) {
 
     const countRows = await db.execute({
       sql: `SELECT COUNT(*) as total FROM job_applications ${whereClause}`,
-      args: q ? [q] : [],
+      args: filters,
     })
 
     const jobs = rows.rows.map((r) => ({
@@ -60,8 +63,9 @@ export async function GET(req: NextRequest) {
 
     const total = Number(countRows.rows[0]?.total ?? 0)
 
-    return NextResponse.json({ jobs, total })
+    return NextResponse.json({ jobs: await withRouting(db, 'applications', jobs, routing.ready), total }, {headers:{'Cache-Control':'no-store'}})
   } catch (err) {
+    if (err instanceof RoutingError) return NextResponse.json({error:err.message},{status:err.status})
     console.error('GET /api/jobs error:', {
       error: err,
       message: err instanceof Error ? err.message : String(err),

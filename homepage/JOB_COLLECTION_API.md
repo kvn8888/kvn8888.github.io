@@ -143,3 +143,9 @@ Unconfirmed/unfinished extension captures stay local. Merely collecting a listin
 ## Verification
 
 `node --test tests/jobs-api.test.cjs tests/job-collection.test.cjs` exercises real route handlers against disposable local libSQL databases: schema upgrade from 29 columns, duplicate and alias races, optimistic claims, history preservation, application links, archives, pagination/filter/export, size/JSON validation, and read-only credential denial. No employer applications are submitted.
+
+## Optional routing reads (v1)
+
+The discovery response advertises `read_extensions.routing` separately from the versioned client contract. The authenticated list APIs `GET /api/jobs` and `GET /api/job-collection` accept `ats_provider` and `discovery_source` (exact normalized values, case insensitive, ANDed with existing filters). Use `unknown` for missing evidence. Omit either filter for all values. Application example: `/api/jobs?view=applied&ats_provider=greenhouse&discovery_source=jobright`. Opportunity example: `/api/job-collection?status=pending&ats_provider=workday`. Counts and pagination respect both filters.
+
+List and detail records include an optional `routing` object with `ats_provider`, `discovery_source`, `ats_tenant`, `ats_job_id`, `ats_evidence`, and `ats_conflict`. The legacy `source` and any original ATS fields are unmodified. Missing data is null. A conflict flags disagreement between attribution signals. Do not copy derived fields into POST or PATCH payloads. If the v1 views are not installed, unfiltered reads retain the legacy shape and routing filters return 503. See [migration instructions](scripts/job-routing-v1/README.md).

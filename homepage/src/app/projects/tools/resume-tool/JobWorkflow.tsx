@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState, useRef } from "react";
 
+import { emptyRoute, RouteLine, RouteFilters } from './JobRouting';
+
 type Row = Record<string, any>;
 const base = "/api/job-workflow";
 async function api(path: string, body?: unknown) {
@@ -31,6 +33,7 @@ export default function JobWorkflow({
 }: {
   attention?: boolean;
 }) {
+  const [routing,setRouting] = useState(emptyRoute);
   const [items, setItems] = useState<Row[]>([]),
     [total, setTotal] = useState(0),
     [q, setQ] = useState(""),
@@ -69,6 +72,8 @@ export default function JobWorkflow({
         }
       } else {
         const p = new URLSearchParams({ limit: "20" });
+        if (routing.ats_provider) p.set('ats_provider',routing.ats_provider);
+        if (routing.discovery_source) p.set('discovery_source',routing.discovery_source);
         if (q) p.set("q", q);
         if (status) p.set("status", status);
         if (cursor) p.set("cursor", cursor);
@@ -84,7 +89,7 @@ export default function JobWorkflow({
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [attention, offset, reason, q, status, cursor]);
+  }, [attention, offset, reason, q, status, cursor, routing]);
   const [next, setNext] = useState<string | null>(null);
   useEffect(() => {
     void load();
@@ -263,6 +268,7 @@ export default function JobWorkflow({
               {detail.job.location || "Location unknown"} ·{" "}
               {detail.job.work_mode || "Work mode unknown"}
             </p>
+            <RouteLine route={detail.job.routing} />
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs rounded-full bg-foreground/5 px-3 py-1">
                 {detail.job.status}
@@ -650,6 +656,7 @@ export default function JobWorkflow({
               </>
             )}
           </div>
+          {!attention && <RouteFilters value={routing} onChange={nextRoute=>{setCursor(null);setNext(null);setRouting(nextRoute)}} />}
           <p className="text-xs text-foreground/50">
             {loading
               ? "Loading…"
@@ -681,6 +688,7 @@ export default function JobWorkflow({
                       {item.company || "Company unknown"}
                     </p>
                     <p className="font-medium">{item.role || "Untitled job"}</p>
+                    {!attention && <RouteLine route={item.routing} />}
                   </div>
                   <span className="text-xs">
                     {attention ? item.reason_code : item.status}
