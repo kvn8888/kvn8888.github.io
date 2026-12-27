@@ -108,5 +108,8 @@ test('alternate curated subject still requires a matching digest and intact appl
     anchor(u, 'APPLY NOW') +
     'View More Opportunities | Unsubscribe'
   assert.equal(parseAlert(sender, s, h).cards.length, 1)
+  const latest = 'Latest “Engineer” jobs you might like — 96% match from Jobright - 12/20/2026'
+  assert.equal(parseAlert(sender, latest, h).cards.length, 1)
+  assert.equal(parseAlert(sender, latest, 'Not an alert').cards.length, 0)
   assert.equal(parseAlert(sender, s, h.replace('APPLY NOW', '')).cards.length, 0)
 })

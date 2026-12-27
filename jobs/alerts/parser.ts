@@ -86,7 +86,7 @@ export function parseAlert(from: string, subject: string, html: string): Parsed 
   )
     return null
   const digest =
-    /your (?:top )?job matches for|is hiring for .+ like you .{0,4}\d{1,3}% match from Jobright/i.test(
+    /your (?:top )?job matches for|(?:is hiring for .+ like you|^latest .+ jobs you might like) .{0,4}\d{1,3}% match from Jobright/i.test(
       subject,
     )
   if (provider === 'jobright' && !digest && !/just posted a \d+% match/i.test(subject)) return null
