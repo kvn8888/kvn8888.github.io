@@ -98,3 +98,15 @@ test('forwarded mail still requires a Google-verified aligned signature and SPF,
   )
   assert.equal(li.cards[0].company, 'Co')
 })
+test('alternate curated subject still requires a matching digest and intact apply buttons', () => {
+  const u = 'https://jobright.ai/jobs/info/' + 'a'.repeat(24),
+    s = 'Acme is hiring for “Engineer” like you — 96% match from Jobright - 12/27/2026'
+  const h =
+    'Your top matches' +
+    anchor(u, '<b>Acme</b><b>IT · Startup</b><b>95%</b><b>Engineer</b>') +
+    '<b>Chicago, IL</b>' +
+    anchor(u, 'APPLY NOW') +
+    'View More Opportunities | Unsubscribe'
+  assert.equal(parseAlert(sender, s, h).cards.length, 1)
+  assert.equal(parseAlert(sender, s, h.replace('APPLY NOW', '')).cards.length, 0)
+})

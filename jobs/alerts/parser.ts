@@ -85,8 +85,11 @@ export function parseAlert(from: string, subject: string, html: string): Parsed 
     !/top applicant for|^flexible jobs near you|^"Search on |^new matches for/i.test(subject)
   )
     return null
-  if (provider === 'jobright' && !/just posted a \d+% match|your (?:top )?job matches for/i.test(subject))
-    return null
+  const digest =
+    /your (?:top )?job matches for|is hiring for .+ like you .{0,4}\d{1,3}% match from Jobright/i.test(
+      subject,
+    )
+  if (provider === 'jobright' && !digest && !/just posted a \d+% match/i.test(subject)) return null
   const cards: Card[] = []
   try {
     check(html.length > 50 && html.length <= 500000, 'body_size')
@@ -99,7 +102,6 @@ export function parseAlert(from: string, subject: string, html: string): Parsed 
       (m) => ({ url: m[2], lines: text(m[3]) }),
     )
     if (provider === 'jobright') {
-      const digest = /your (?:top )?job matches for/i.test(subject)
       check(digest ? /top matches/i.test(all) : /Jobright Instant Alert/i.test(all))
       check(/View More Opportunities/.test(all))
       const a = links.filter((l) => /\/jobs\/info\//i.test(l.url)),

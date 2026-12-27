@@ -181,9 +181,16 @@ function work(mode: 'dry' | 'pilot' | 'live') {
       mode === 'dry'
         ? get('', 50)
         : get(' -label:Job-Alerts/Review -label:Job-Alerts/Retry -label:Job-Alerts/Ingested', 35)
+    // Select eligible IDs before fetching full bodies so held messages don't starve behind the newest four.
+    const due = (suffix: string, limit: number) => {
+      const state = props().getProperties()
+      return get(suffix, 100)
+        .filter((m: any) => Number(state['next_' + m.id] || 0) <= Date.now())
+        .slice(0, limit)
+    }
     const todo =
       mode === 'live'
-        ? [...get(' label:Job-Alerts/Retry', 2), ...initial, ...get(' label:Job-Alerts/Review', 4)]
+        ? [...due(' label:Job-Alerts/Retry', 2), ...initial, ...due(' label:Job-Alerts/Review', 4)]
         : initial
     const start = Date.now()
     const cap = mode === 'pilot' ? 1 : mode === 'dry' ? 50 : 10
