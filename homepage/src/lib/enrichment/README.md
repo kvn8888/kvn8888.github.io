@@ -57,3 +57,33 @@ Synthetic cases must account for every ID once, catch both link directions acros
 all statuses, protect attempts, preserve distinct targets and reproduce identical
 results on reordered input. No credentials, employer requests, writes, ingestion
 hooks or production ranking. A hosted shadow evaluation requires separate review.
+
+## 5B.3 · Read-only investigation preview
+
+An allowlisted owner may request `GET /api/jobs/investigation-preview` using
+the existing signed-in session. Bearer credentials are rejected. The JSON
+response is private and uncached. No timer, UI, migration or write path is
+installed. Enable only in a trusted environment with JOBS_TURSO_DATABASE_URL
+and a database-scoped JOBS_TURSO_READ_ONLY_TOKEN for the same database.
+Missing configuration or inconsistent results return 503. Disable by removing
+the token. The route deliberately avoids schema initialization on cold starts.
+
+One SQL statement captures queue membership, routing, owners including archived
+records, blockers, attempts and relevant applications. Every queue ID must occur
+once in membership, lead inputs and decisions. The response includes summary
+counts and up to 50 ranked candidates. Action counts include deferred decisions.
+The cutoff shows how many candidates were selected from the last band and how
+many shared that band. A large tie makes the selection sensitive to ID order.
+
+Shared alert keys and unlinked claim-guard matches trigger review. No verified
+cross-record requisition graph or independent current posting verification is
+available, so no aliases are inferred and reuse remains disabled. The direct
+signal requires a resolved HTTPS application URL with a recognized routing host.
+An incomplete description with company, role and location supplies the initial
+promising signal. No applicant profile or model is used.
+
+Baseline counts compare the selected IDs with up to 50 non-gated candidates,
+including deferred ones, sorted by direct route, discovery time or graduate
+keywords respectively. Each baseline breaks ties by ID. Signal counts use that
+same pool. Overlap measures agreement only. No employer calls or outcome
+validation occur. Run `node --test homepage/tests/job-preview.test.cjs` offline.
