@@ -67,7 +67,9 @@ function histories(snapshot: Snapshot) {
     for (const id of row.applicationIds) link(row.id, id)
   }
   for (const app of applications.values()) {
-    if (app.collectionId !== null) link(app.collectionId, app.id)
+    if (app.collectionId === null) continue
+    if (!records.has(app.collectionId)) throw Error('Missing application owner in snapshot')
+    link(app.collectionId, app.id)
   }
 
   return (lead: Lead) => {
@@ -95,6 +97,10 @@ type History = ReturnType<ReturnType<typeof histories>>
 type Action = 'review-identity' | 'suppress-duplicate' | 'resume' | 'review-history'
   | 'review-closure' | 'reuse' | 'check-direct' | 'check-board' | 'find-source'
 
+function hasVerifiedPosting(row: Lead) {
+  return row.verifiedCurrent && row.description === 'full' && row.availability === 'open'
+}
+
 function decide(row: Lead, context: History) {
   const gate = (action: Action, reason: string) =>
     ({ outcome: 'gated', action, reason, band: null } as const)
@@ -108,7 +114,7 @@ function decide(row: Lead, context: History) {
 
   const rank = (band: number, action: Action, reason: string) =>
     ({ outcome: 'ranked', band, action, reason } as const)
-  if (row.verifiedCurrent && row.description === 'full' && row.availability === 'open')
+  if (hasVerifiedPosting(row))
     return rank(1, 'reuse', 'Current verified posting already available')
   if (row.supportedDirect) return rank(2, 'check-direct', 'Supported direct posting')
   const action = row.boardKey ? 'check-board' : 'find-source'
@@ -147,7 +153,7 @@ export function planInvestigations(snapshot: Snapshot) {
     return {
       id: row.id, ...decision, inputHash, gaps,
       confidence: context.conflict || row.closureNotice ? 'conflicting'
-        : decision.action === 'reuse' ? 'verified' : 'incomplete',
+        : hasVerifiedPosting(row) ? 'verified' : 'incomplete',
       linkedApplicationIds: context.history.map(app => app.id),
       activeAttempt: context.active,
     }

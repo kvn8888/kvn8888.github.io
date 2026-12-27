@@ -107,3 +107,41 @@ test('mixed queue accounts for every ID and preserves priorities on replay', () 
       .map(d => d.id).sort())
   }
 })
+
+test('incomplete snapshots fail and alias conflicts precede claims and submissions', () => {
+  assert.throws(() => one({}, { applications: [{ ...app, collectionId: 'absent' }] }),
+    /Missing application owner/)
+  const a = lead('a', { requisition: 'org:r', activeAttempt: true })
+  const b = lead('b', { requisition: a.requisition, conflict: true })
+  const d = plan([a], { related: [b] }).decisions[0]
+  assert.equal(d.action, 'review-identity')
+  assert.equal(d.activeAttempt, true)
+  assert.equal(d.confidence, 'conflicting')
+  const shared = plan([a, { ...b, conflict: false, applicationIds: [1] }], { applications: [app] })
+  assert.deepEqual(shared.decisions.map(x => x.action), ['review-identity', 'review-identity'])
+})
+
+test('posting confidence and gaps are independent of duplicate suppression', () => {
+  assert.deepEqual(one({}).gaps,
+    ['verification', 'description', 'availability', 'location', 'publication-date', 'identity'])
+  assert.equal(one({}).confidence, 'incomplete')
+  const verified = { verifiedCurrent: true, description: 'full', availability: 'open',
+    locationKnown: true, postedAt: '2026-01-01', requisition: 'org:r' }
+  const d = one(verified, { applications: [app] })
+  assert.equal(d.action, 'suppress-duplicate')
+  assert.equal(d.confidence, 'verified')
+  assert.deepEqual(d.gaps, [])
+  assert.equal(one({ ...verified, closureNotice: true }).confidence, 'conflicting')
+})
+
+test('fingerprint reflects each evidence, routing and history signal', () => {
+  const changes = { requisition: 'org:r', availability: 'open', closureNotice: true,
+    description: 'partial', verifiedCurrent: true, postedAt: '2025-01-01', locationKnown: true,
+    supportedDirect: true, boardKey: 'board', promising: false, activeAttempt: true,
+    conflict: true, applicationIds: [1] }
+  for (const [key, value] of Object.entries(changes))
+    assert.notEqual(one({ [key]: value }).inputHash, one({}).inputHash, key)
+  for (const change of [{ status: 'other' }, { confirmedSubmission: false }])
+    assert.notEqual(one({}, { applications: [{ ...app, ...change }] }).inputHash,
+      one({}, { applications: [app] }).inputHash)
+})
