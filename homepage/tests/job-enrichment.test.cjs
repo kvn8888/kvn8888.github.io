@@ -89,3 +89,21 @@ test('stable replay ignores unrelated metadata and input order and respects vers
   assert.throws(() => plan([row, row]), /duplicate/)
   assert.deepEqual(plan([]).decisions, [])
 })
+
+test('mixed queue accounts for every ID and preserves priorities on replay', () => {
+  const queue = Array.from({ length: 512 }, (_, i) => lead(String(i), {
+    priority: { lane: 'manual', rank: i },
+    supportedDirect: i % 3 === 0, promising: i % 2 === 0,
+    activeAttempt: i % 7 === 0, conflict: i % 11 === 0,
+    boardKey: i % 5 === 0 ? 'board' : null,
+  }))
+  const before = structuredClone(queue)
+  const result = plan(queue)
+  assert.deepEqual(queue, before)
+  assert.deepEqual(result.decisions.map(d => d.id).sort(), queue.map(row => row.id).sort())
+  assert.deepEqual(plan([...queue].reverse()), result)
+  for (const task of result.boardTasks) {
+    assert.deepEqual(task.targets, result.decisions.filter(d => d.action === 'check-board')
+      .map(d => d.id).sort())
+  }
+})
