@@ -101,7 +101,13 @@ function hasVerifiedPosting(row: Lead) {
   return row.verifiedCurrent && row.description === 'full' && row.availability === 'open'
 }
 
+/**
+ * Pick the next evidence check for one lead. The first matching rule wins.
+ * Each branch returns a new decision, leaving the lead and its application
+ * priority unchanged. A null band keeps gated and deferred leads out of the ranking.
+ */
 function decide(row: Lead, context: History) {
+  // Resolve identity and prior activity before considering any new investigation.
   const gate = (action: Action, reason: string) =>
     ({ outcome: 'gated', action, reason, band: null } as const)
   if (context.conflict) return gate('review-identity', 'Conflicting identity or unresolved link')
@@ -112,11 +118,16 @@ function decide(row: Lead, context: History) {
   if (row.closureNotice || row.availability === 'expired')
     return gate('review-closure', 'Check closure before further investigation')
 
+  // Bands are ordered groups: 1 comes before 2, with no implied size of the gap.
+  // The caller supplies all three fields. For example, rank(2, 'check-direct', ...)
+  // returns a decision with band = 2 and action = 'check-direct'.
   const rank = (band: number, action: Action, reason: string) =>
     ({ outcome: 'ranked', band, action, reason } as const)
   if (hasVerifiedPosting(row))
     return rank(1, 'reuse', 'Current verified posting already available')
   if (row.supportedDirect) return rank(2, 'check-direct', 'Supported direct posting')
+  // A board tells us where to look. The promising flag determines whether
+  // to prioritize that lookup alongside other leads with useful evidence gaps.
   const action = row.boardKey ? 'check-board' : 'find-source'
   if (row.promising) return rank(3, action, 'Useful evidence could change the decision')
   if (row.boardKey) return rank(4, action, 'Known board reduces lookup effort')
@@ -128,6 +139,7 @@ function compare(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
+/** Return one decision per queue ID. Multiple leads can share a board lookup. */
 export function planInvestigations(snapshot: Snapshot) {
   const day = new Date(snapshot.nowMs).toISOString().slice(0, 10)
   const contextFor = histories(snapshot)
@@ -150,6 +162,8 @@ export function planInvestigations(snapshot: Snapshot) {
       row.availability, row.closureNotice, row.description, row.verifiedCurrent,
       row.postedAt, row.locationKnown, row.supportedDirect, row.boardKey, row.promising, context,
     ])).digest('hex')
+    // Spread the outcome, band, action and reason from decide() into the result.
+    // Confidence describes posting evidence and does not affect the order.
     return {
       id: row.id, ...decision, inputHash, gaps,
       confidence: context.conflict || row.closureNotice ? 'conflicting'
@@ -158,6 +172,8 @@ export function planInvestigations(snapshot: Snapshot) {
       activeAttempt: context.active,
     }
   })
+  // Unranked decisions sort last. ID makes ties reproducible without implying
+  // that one lead in the same band is more valuable than another.
   decisions.sort((a, b) => (a.band ?? Infinity) - (b.band ?? Infinity) || compare(a.id, b.id))
   return {
     day,

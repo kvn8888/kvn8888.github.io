@@ -128,6 +128,8 @@ export async function investigationPreview(db: Pick<Client, 'execute'>, nowMs: n
         r.https && r.provider && r.tenant && r.resolution === 'in_board'
           ? JSON.stringify([r.provider, r.tenant])
           : null,
+      // "Promising" means we have search terms and a description gap.
+      // This rule says nothing about the candidate's fit for the role.
       promising: Boolean(r.company?.trim() && r.role?.trim() && r.located && r.description !== 'full'),
     }
   })
@@ -152,6 +154,7 @@ export async function investigationPreview(db: Pick<Client, 'execute'>, nowMs: n
     expected,
   )
   const top = decisions.filter((d) => d.band !== null).slice(0, 50)
+  // When selected < available, ID order decided which tied leads made the cut.
   const lastBand = top.at(-1)?.band
   const cutoff =
     lastBand == null
@@ -164,6 +167,8 @@ export async function investigationPreview(db: Pick<Client, 'execute'>, nowMs: n
   const selected = new Set(top.map((d) => d.id))
   const gated = new Set(decisions.filter((d) => d.outcome === 'gated').map((d) => d.id))
   const eligible = queue.filter((r) => !gated.has(r.id))
+  // Baseline scores only order the comparison lists. They never feed back into
+  // decide(). Overlap measures agreement, not whether a lookup proved useful.
   function compare(score: (lead: Lead) => number) {
     const baseline = [...eligible]
       .sort((a, b) => score(b) - score(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
