@@ -1,0 +1,8 @@
+{
+  "timeZone": "America/New_York",
+  "dependencies": {"enabledAdvancedServices":[{"userSymbol":"Gmail","serviceId":"gmail","version":"v1"}]},
+  "exceptionLogging": "NONE",
+  "runtimeVersion": "V8",
+  "oauthScopes": ["https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/script.external_request", "https://www.googleapis.com/auth/script.scriptapp"],
+  "urlFetchWhitelist": ["https://www.kevinc.dev/api/alert-ingest"]
+}

@@ -1,11 +1,12 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import JobAlerts from './JobAlerts'
 import JobEvidence, { useEvidenceAccess } from './JobEvidence'
 import JobBrowser from './JobBrowser'
 import JobWorkflow, {JobActivity} from './JobWorkflow'
 
-type Tab = 'add' | 'browse' | 'stats' | 'opportunities' | 'attention' | 'evidence'
+type Tab = 'add' | 'browse' | 'stats' | 'opportunities' | 'attention' | 'evidence' | 'alerts'
 
 const SOURCE_OPTIONS = [
   'Jobright.ai',
@@ -437,7 +438,7 @@ export default function ResumeTool() {
 
       {/* Tab bar */}
       <div className={`flex flex-wrap justify-center gap-2 ${mounted ? 'blur-reveal-2' : 'opacity-0'}`}>
-        {(evidence ? [...tabs, { id: 'evidence' as const, label: 'Evidence' }] : tabs).map((tab) => (
+        {(evidence ? [...tabs, { id: 'evidence' as const, label: 'Evidence' }, { id: 'alerts' as const, label: 'Alerts' }] : tabs).map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
@@ -454,6 +455,7 @@ export default function ResumeTool() {
 
       {/* Content */}
       <div className={`rounded-2xl bg-glass backdrop-blur-sm border border-glass-border overflow-hidden ${mounted ? 'blur-reveal-3' : 'opacity-0'}`}>
+        {activeTab === 'alerts' && evidence && <JobAlerts />}
         {activeTab === 'evidence' && evidence && <JobEvidence />}
         {activeTab === 'add' && <AddTab />}
         {activeTab === 'browse' && <JobBrowser />}

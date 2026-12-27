@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 export const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
-export type Kind = 'posting' | 'resume' | 'receipt'
+export type Kind = 'posting' | 'resume' | 'receipt' | 'alert-trace'
 export type Archive = {
+  expireTrace(sha: string): Promise<void>
   put(kind: Kind, bytes: Buffer): Promise<string>
   get(kind: Kind, sha: string): Promise<Buffer>
 }
@@ -37,6 +38,10 @@ export function archive(): Archive {
   }
   store = {
     get,
+    async expireTrace(sha) {
+      if (!/^[a-f0-9]{64}$/.test(sha)) throw Error('Invalid trace')
+      await client.send(new DeleteObjectCommand(target('alert-trace',sha)))
+    },
     async put(kind, bytes) {
       const sha = hash(bytes)
       try {

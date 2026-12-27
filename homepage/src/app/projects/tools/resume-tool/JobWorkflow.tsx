@@ -6,6 +6,12 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { emptyRoute, RouteLine, RouteFilters } from './JobRouting';
 
 type Row = Record<string, any>;
+function safeDestination(raw:string) {
+  try {
+    const url=new URL(raw)
+    return url.protocol==='https:' && !/(^|\.)(linkedin\.com|lnkd\.in|linkedin\.cn)\.?$/i.test(url.hostname)
+  } catch { return false }
+}
 const base = "/api/job-workflow";
 async function api(path: string, body?: unknown) {
   const r = await fetch(path, {
@@ -275,14 +281,14 @@ export default function JobWorkflow({
               <span className="text-xs rounded-full bg-foreground/5 px-3 py-1">
                 {detail.job.status}
               </span>
-              <a
+              {safeDestination(detail.job.application_url || detail.job.source_url) ? <a
                 className={button}
                 href={detail.job.application_url || detail.job.source_url}
                 target="_blank"
                 rel="noreferrer"
               >
-                Open application ↗
-              </a>
+                {detail.job.application_url ? 'Open application ↗' : 'Open listing ↗'}
+              </a> : <span className="text-xs text-foreground/60">Verify an external employer link first</span>}
               {detail.job.status !== "applied" && (
                 <button className={button} onClick={startManual}>
                   I submitted it manually
