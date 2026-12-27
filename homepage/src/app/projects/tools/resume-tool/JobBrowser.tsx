@@ -1,5 +1,6 @@
 'use client'
 
+import JobReceipt from './JobReceipt'
 import { EvidenceDetails } from './JobEvidence'
 import { useEffect, useState } from 'react'
 
@@ -77,7 +78,7 @@ function JobDetails({ id, onInterviewedChange }: { id: number; onInterviewedChan
     ['Status', job.status || 'Not recorded'], ['Application date', job.date],
     ['Application platform (ATS)', routeLabel(job.routing?.ats_provider)], ['Discovery source', routeLabel(job.routing?.discovery_source)],
     ['Original source', job.source], ['ATS tenant', job.routing?.ats_tenant], ['ATS requisition', job.routing?.ats_job_id],
-    ['ATS evidence', job.routing?.ats_evidence?.replaceAll('_',' ')], ['Job type', job.type], ['Resume used', job.resume_type],
+    ['ATS evidence', job.routing?.ats_evidence?.replaceAll('_',' ')], ['Job type', job.type], ['Recorded résumé category', job.resume_type],
     ['Location', job.location], ['Work mode', job.work_mode], ['Model', job.agent_model],
     ['External record ID', job.external_id], ['Tracker ID', String(job.id)],
     ['Started', timestamp(job.started_at)], ['Completed', timestamp(job.completed_at)],
@@ -93,6 +94,7 @@ function JobDetails({ id, onInterviewedChange }: { id: number; onInterviewedChan
         {saving ? 'Saving…' : job.interviewed ? 'Mark as not interviewed' : 'Mark as interviewed'}
       </button>
     </div>
+    {['','submitted','applied'].includes((job.status||'').trim().toLowerCase()) && <JobReceipt key={'receipt-'+job.id} id={job.id} />}
     <EvidenceDetails key={job.id} application={job.id} />
     {saveError && <p role="alert" className="text-sm text-red-500">{saveError}</p>}
     <dl className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3">

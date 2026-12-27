@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 export const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
-export type Kind = 'posting' | 'resume'
+export type Kind = 'posting' | 'resume' | 'receipt'
 export type Archive = {
   put(kind: Kind, bytes: Buffer): Promise<string>
   get(kind: Kind, sha: string): Promise<Buffer>

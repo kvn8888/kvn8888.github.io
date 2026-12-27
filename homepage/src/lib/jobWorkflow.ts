@@ -666,6 +666,7 @@ export async function completeAttempt(
     let capture: Data | null = null;
     if (body.capture_id) {
       capture = await row(tx, "job_form_captures", uuid(body.capture_id));
+      if (capture.application_id != null) throw new CollectionError("Capture already linked to an application",409);
       if (capture.collection_id !== a.collection_id)
         throw new CollectionError("Capture belongs to another opportunity");
     }
@@ -701,8 +702,12 @@ export async function completeAttempt(
         );
       applicationId = Number(old.id);
       await tx.execute({
-        sql: "UPDATE job_applications SET collection_id=?,attempt_id=?,submission_key=?,version=version+1 WHERE id=?",
-        args: [a.collection_id, id, submissionKey, applicationId],
+        sql: `UPDATE job_applications SET collection_id=?,attempt_id=?,submission_key=?,version=version+1,
+          submitted_at=coalesce(submitted_at,?),capture_id=coalesce(capture_id,?),
+          confirmation_kind=coalesce(confirmation_kind,?),confirmed_at=coalesce(confirmed_at,?),
+          confirmed_by=coalesce(confirmed_by,?),confirmation_json=coalesce(confirmation_json,?) WHERE id=?`,
+        args: [a.collection_id, id, submissionKey, submitted, capture?.id || null, body.confirmation_kind, now(), actor,
+          doc({ confirmed:true, evidence:body.evidence || [] }), applicationId],
       });
     } else {
       const at = now();

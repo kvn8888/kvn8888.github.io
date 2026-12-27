@@ -193,7 +193,7 @@ export default function JobWorkflow({
           ...(existingId
             ? { existing_application_id: Number(existingId) }
             : {}),
-          ...(detail.captures[0] ? { capture_id: detail.captures[0].id } : {}),
+          // A manual submission confirms the event, not the latest draft.
         };
         localStorage.setItem(storageKey, JSON.stringify(pending));
       }
@@ -308,7 +308,7 @@ export default function JobWorkflow({
             >
               <h3 className="font-medium">Record your submission</h3>
               <p className="text-sm text-foreground/50">
-                This saves to your tracker. It does not submit to the employer.
+                This saves to your tracker, not the employer. Verify exact answers separately in Browse → Application receipt.
               </p>
               <label className="block text-sm">
                 Company
@@ -552,7 +552,7 @@ export default function JobWorkflow({
                   className="border border-glass-border rounded-xl p-3"
                 >
                   <summary className="cursor-pointer text-sm">
-                    Revision {c.revision} · {c.state} · {stamp(c.captured_at)}
+                    Revision {c.revision} · {c.state === 'submitted_snapshot' ? 'Linked to submission, answers unverified' : c.state} · {stamp(c.captured_at)}
                   </summary>
                   {document && Array.isArray(document.pages) ? (
                     document.pages.map((p: Row, i: number) => (
