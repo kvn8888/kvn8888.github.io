@@ -51,7 +51,9 @@ function collect(part: any, out: string[]) {
   if (part.filename || part.body?.attachmentId) return
   if (part.mimeType === 'text/html' && part.body?.data) {
     assert(part.body.data.length <= 700000)
-    out.push(Utilities.newBlob(Utilities.base64DecodeWebSafe(part.body.data)).getDataAsString('UTF-8'))
+    const d = part.body.data
+    const bytes = typeof d === 'string' ? Utilities.base64DecodeWebSafe(d) : d
+    out.push(Utilities.newBlob(bytes).getDataAsString('UTF-8'))
   }
   for (const child of part.parts || []) collect(child, out)
 }
@@ -102,6 +104,32 @@ export function mayArchive(reply: any, request: any) {
     )
   )
 }
+export function aligned(from: string, results: string[]) {
+  const root = from.split('@').pop()!.split('.').slice(-2).join('.').toLowerCase()
+  const matches = (v: string | undefined) => !!v && (v === root || v.endsWith('.' + root))
+  const google = results.find((s) => /^mx\.google\.com\s*;/i.test(s))?.toLowerCase()
+  if (!google) return false
+  const parts = google.split(';')
+  const pass = parts.find((p) => /^\s*dmarc=pass\b/.test(p))
+  if (!pass) {
+    // Workspace may deliver through a school gateway. Never trust upstream auth alone.
+    return (
+      senders.handshake.includes(from) &&
+      !parts.some((p) => /^\s*dmarc=/.test(p)) &&
+      parts.some((p) => /^\s*spf=pass\b/.test(p)) &&
+      parts.some(
+        (p) =>
+          /^\s*dkim=pass\b/.test(p) && p.match(/\bheader\.i=[^@\s]*@([\w.-]+)/)?.[1] === from.split('@')[1],
+      )
+    )
+  }
+  const reported = pass.match(/\bheader\.from=["']?([\w.-]+)/)?.[1]
+  if (reported) return matches(reported)
+  // Some Workspace relays preserve DMARC pass but omit its header.from.
+  return parts.some(
+    (p) => /^\s*dkim=pass\b/.test(p) && matches(p.match(/\bheader\.i=[^@\s]*@([\w.-]+)/)?.[1]),
+  )
+}
 function read(m: any) {
   const headers = (key: string) =>
     (m.payload.headers || []).filter((h: any) => h.name.toLowerCase() === key).map((h: any) => h.value)
@@ -111,19 +139,7 @@ function read(m: any) {
     .match(/(?:^|<)([^<>\s,]+@[^<>\s,]+)>?\s*$/)?.[1]
     ?.toLowerCase()
   if (!from) return null
-  const domain = from.split('@')[1]
-  if (
-    !headers('authentication-results').some(
-      (s: string) =>
-        (/^mx\.google\.com\s*;/i.test(s) &&
-          /\bdmarc=pass\b/i.test(s) &&
-          s.toLowerCase().includes('header.from=' + domain.split('.').slice(-2).join('.'))) ||
-        (/^mx\.google\.com\s*;/i.test(s) &&
-          /\bdmarc=pass\b/i.test(s) &&
-          s.toLowerCase().includes('header.from=' + domain)),
-    )
-  )
-    return null
+  if (!aligned(from, headers('authentication-results'))) return null
   if (!(MAILBOX === 'rit' ? senders.handshake : [...senders.jobright, ...senders.linkedin]).includes(from))
     return null
   const html: string[] = []

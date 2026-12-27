@@ -69,3 +69,32 @@ test('no message archive on wrong digest, unverified link, partial write or chan
   ])
     assert.ok(!mayArchive({ ...reply, ...change }, request))
 })
+import { aligned } from './worker.ts'
+test('verify aligned Google results, including Workspace DKIM, reject lookalikes and failed DMARC', () => {
+  const from = 'handshake@notifications.joinhandshake.com'
+  assert.ok(aligned(from, ['mx.google.com; dkim=pass header.i=@notifications.joinhandshake.com; dmarc=pass']))
+  assert.ok(aligned(sender, ['mx.google.com; dmarc=pass header.from=jobright.ai']))
+  assert.equal(aligned(sender, ['mx.google.com; dmarc=pass header.from=jobright.ai.invalid']), false)
+  assert.equal(aligned(sender, ['mx.google.com; dkim=pass header.i=@jobright.ai; dmarc=fail']), false)
+  assert.equal(aligned(sender, ['other; dmarc=pass header.from=jobright.ai']), false)
+})
+test('forwarded mail still requires a Google-verified aligned signature and SPF, never explicit DMARC failure', () => {
+  const from = 'handshake@g.joinhandshake.com',
+    s = 'mx.google.com; dkim=pass header.i=@g.joinhandshake.com; spf=pass'
+  assert.ok(aligned(from, [s]))
+  assert.equal(aligned(from, [s + '; dmarc=fail']), false)
+  assert.equal(aligned(from, [s.replace('spf=pass', 'spf=fail')]), false)
+  assert.equal(aligned(from, [s.replace('@g.', '@other.')]), false)
+  const u = 'https://www.linkedin.com/comm/jobs/view/12345678/?x'
+  const li = parseAlert(
+    'jobalerts-noreply@linkedin.com',
+    'Jobs',
+    '<!--[if mso]>' +
+      anchor(u, 'Tech') +
+      '<![endif]-->' +
+      anchor(u, '') +
+      anchor(u, 'Tech') +
+      '<b>Co &middot; NYC</b>View jobs Manage job alerts Unsubscribe',
+  )
+  assert.equal(li.cards[0].company, 'Co')
+})

@@ -19,9 +19,11 @@ function text(html: string) {
         .replace(/&#(\d{1,6});/g, (_, n) => String.fromCodePoint(+n))
         .replace(/&#x([a-f0-9]{1,5});/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
         .replace(
-          /&(amp|quot|apos|nbsp|lt|gt|ndash|mdash|rsquo);/gi,
+          /&(amp|quot|apos|nbsp|lt|gt|ndash|mdash|rsquo|middot|bull);/gi,
           (_, k) =>
             ({
+              middot: '·',
+              bull: '•',
               amp: '&',
               quot: '"',
               apos: "'",
@@ -88,6 +90,7 @@ export function parseAlert(from: string, subject: string, html: string): Parsed 
   const cards: Card[] = []
   try {
     check(html.length > 50 && html.length <= 500000, 'body_size')
+    html = html.replace(/<!--[\s\S]*?-->/g, '')
     const t = text(html),
       all = t.join(' ')
     check(/unsubscribe/i.test(all), 'missing_footer')
