@@ -1,0 +1,91 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { planInvestigations } = require('../src/lib/enrichment/planner.ts')
+
+function lead(id, overrides = {}) {
+  return {
+    id, requisition: null, applicationIds: [], conflict: false, activeAttempt: false,
+    availability: 'unknown', description: 'missing', verifiedCurrent: false,
+    closureNotice: false, locationKnown: false, postedAt: null, supportedDirect: false,
+    boardKey: null, promising: true, ...overrides,
+  }
+}
+function plan(queue, overrides = {}) {
+  return planInvestigations({
+    nowMs: 0, profileVersion: 'p', rubricVersion: 'r',
+    related: [], applications: [], queue, ...overrides,
+  })
+}
+const app = { id: 1, collectionId: 'a', status: 'rejected', confirmedSubmission: true }
+const one = (opts, extra) => plan([lead('a', opts)], extra).decisions[0]
+
+test('both link directions survive status changes, partial histories and drafts', () => {
+  for (const status of [null, '', 'submitted', 'applied', 'interview', 'rejected', 'draft', 'blocked', 'other']) {
+    for (const collectionId of ['a', null]) {
+      for (const confirmedSubmission of [true, false]) {
+        const applications = [{ ...app, status, collectionId, confirmedSubmission }]
+        const d = one({ applicationIds: collectionId ? [] : [1] }, { applications })
+        assert.deepEqual(d.linkedApplicationIds, [1])
+        assert.equal(d.action, confirmedSubmission ? 'suppress-duplicate' : 'review-history')
+      }
+    }
+  }
+})
+
+test('off-queue reverse owners, dangling references and conflicting IDs require review', () => {
+  const related = [lead('b', { applicationIds: [1] })]
+  for (const collectionId of ['a', null, 'b']) {
+    assert.equal(one({ applicationIds: [1] }, {
+      related, applications: [{ ...app, collectionId }],
+    }).action, 'review-identity')
+  }
+  assert.equal(one({ applicationIds: [9] }).action, 'review-identity')
+  assert.equal(one({ conflict: true, supportedDirect: true }).action, 'review-identity')
+})
+
+test('verified aliases share history and protect active attempts without merging rows', () => {
+  const a = lead('a', { requisition: 'org:req:1', activeAttempt: true })
+  const b = lead('b', { requisition: a.requisition })
+  assert.equal(plan([b], { related: [a] }).decisions[0].action, 'resume')
+  const result = plan([a, b], { applications: [app] })
+  assert.deepEqual(result.decisions.map(d => [d.id, d.action, d.activeAttempt]),
+    [['a', 'suppress-duplicate', true], ['b', 'suppress-duplicate', true]])
+})
+
+test('reuse requires current open evidence and closure overrides structured data', () => {
+  const complete = { verifiedCurrent: true, description: 'full', availability: 'open', supportedDirect: true }
+  assert.equal(one(complete).action, 'reuse')
+  for (const change of [{ verifiedCurrent: false }, { description: 'partial' }, { availability: 'unknown' }])
+    assert.equal(one({ ...complete, ...change }).action, 'check-direct')
+  for (const change of [{ closureNotice: true }, { availability: 'expired' }])
+    assert.equal(one({ ...complete, ...change }).action, 'review-closure')
+})
+
+test('shared boards preserve distinct IDs across matching titles, cities and different locations', () => {
+  const common = { company: 'Example', role: 'Engineer', location: 'A', boardKey: 'board' }
+  const queue = [
+    lead('c', common), lead('b', common), lead('a', { ...common, location: 'B', promising: false }),
+    lead('d', { ...common, supportedDirect: true, postedAt: '2000-01-01' }),
+    lead('e', { ...common, conflict: true }), lead('f', { promising: false, firstSeenAt: '2026-01-01' }),
+  ]
+  const result = plan(queue)
+  assert.deepEqual(result.boardTasks, [{ boardKey: 'board', targets: ['a', 'b', 'c'] }])
+  assert.deepEqual(result.decisions.map(d => [d.id, d.band, d.tied]),
+    [['d', 2, false], ['b', 3, true], ['c', 3, true], ['a', 4, false], ['e', null, false], ['f', null, false]])
+  assert.equal(result.decisions.at(-1).outcome, 'deferred')
+  assert.ok(result.decisions.at(-1).gaps.includes('publication-date'))
+  assert.deepEqual(plan(queue.reverse()), result)
+})
+
+test('stable replay ignores unrelated metadata and input order and respects versions and UTC day', () => {
+  const apps = [app, { ...app, id: 2 }]
+  const row = Object.freeze(lead('a', { applicationIds: Object.freeze([2, 1]), priority: 1 }))
+  const result = plan([row], { applications: apps })
+  assert.deepEqual(plan([{ ...row, priority: 9, applicationIds: [1, 2] }],
+    { applications: [...apps].reverse(), nowMs: 86399999 }), result)
+  for (const change of [{ nowMs: 86400000 }, { profileVersion: 'q' }, { rubricVersion: 's' }])
+    assert.notEqual(one({}, change).inputHash, one({}).inputHash)
+  assert.notEqual(one({}).inputHash, one({}, { applications: apps }).inputHash)
+  assert.throws(() => plan([row, row]), /duplicate/)
+  assert.deepEqual(plan([]).decisions, [])
+})
